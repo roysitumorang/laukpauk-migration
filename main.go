@@ -368,16 +368,16 @@ func main() {
 			"seller",
 			"active",
 			seller.Name,
-			seller.UpdatedAt,
+			seller.UpdatedAt.UnixNano(),
 			seller.MobilePhone,
 			seller.Username,
-			seller.UpdatedAt,
+			seller.UpdatedAt.UnixNano(),
 			seller.Email,
 			seller.Password,
 			"seller-default.png",
 			"staff",
-			seller.CreatedAt,
-			seller.UpdatedAt,
+			seller.CreatedAt.UnixNano(),
+			seller.UpdatedAt.UnixNano(),
 		).Scan(&seller.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -549,10 +549,10 @@ func main() {
 	}
 	mapBuyers := map[int64]Buyer{}
 	for i, buyer := range buyers {
-		var confirmedAt *time.Time
+		var confirmedAt *int64
 		if buyer.IsVerified == 1 {
 			buyer.VerificationCode = nil
-			confirmedAt = &buyer.UpdatedAt
+			confirmedAt = new(buyer.UpdatedAt.UnixNano())
 		} else if buyer.VerificationCode != nil {
 			verificationCode, err := hashPassword(&sb, *buyer.VerificationCode)
 			if err != nil {
@@ -614,15 +614,15 @@ func main() {
 			"active",
 			buyer.Name,
 			buyer.VerificationCode,
-			buyer.CreatedAt,
+			buyer.CreatedAt.UnixNano(),
 			confirmedAt,
 			buyer.MobilePhone,
 			buyer.Username,
 			buyer.Photo,
 			"buyer",
 			buyer.ReferralCode,
-			buyer.CreatedAt,
-			buyer.UpdatedAt,
+			buyer.CreatedAt.UnixNano(),
+			buyer.UpdatedAt.UnixNano(),
 		).Scan(&buyer.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -767,9 +767,9 @@ func main() {
 			productCategory.Description,
 			productCategory.Photo,
 			sellerID,
-			productCategory.CreatedAt,
+			productCategory.CreatedAt.UnixNano(),
 			sellerID,
-			productCategory.UpdatedAt,
+			productCategory.UpdatedAt.UnixNano(),
 		).Scan(&productCategory.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -922,9 +922,9 @@ func main() {
 			product.Pinned,
 			product.Hits,
 			sellerID,
-			product.CreatedAt,
+			product.CreatedAt.UnixNano(),
 			sellerID,
-			product.UpdatedAt,
+			product.UpdatedAt.UnixNano(),
 		).Scan(&product.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1085,9 +1085,9 @@ func main() {
 			productVariant.SalePrice,
 			productVariant.Description,
 			sellerID,
-			productVariant.CreatedAt,
+			productVariant.CreatedAt.UnixNano(),
 			sellerID,
-			productVariant.UpdatedAt,
+			productVariant.UpdatedAt.UnixNano(),
 		).Scan(&productVariant.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1243,9 +1243,9 @@ func main() {
 			product.Hits,
 			product.BasePrice,
 			sellerID,
-			product.CreatedAt,
+			product.CreatedAt.UnixNano(),
 			sellerID,
-			product.UpdatedAt,
+			product.UpdatedAt.UnixNano(),
 		).Scan(&product.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1293,9 +1293,9 @@ func main() {
 			product.BasePrice-product.Discount,
 			"",
 			sellerID,
-			product.CreatedAt,
+			product.CreatedAt.UnixNano(),
 			sellerID,
-			product.UpdatedAt,
+			product.UpdatedAt.UnixNano(),
 		); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1391,9 +1391,9 @@ func main() {
 			banner.Photo,
 			banner.Visible,
 			sellerID,
-			banner.CreatedAt,
+			banner.CreatedAt.UnixNano(),
 			sellerID,
-			banner.UpdatedAt,
+			banner.UpdatedAt.UnixNano(),
 		).Scan(&banner.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1572,9 +1572,9 @@ func main() {
 			recipe.InstagramLink,
 			recipe.FacebookLink,
 			sellerID,
-			recipe.CreatedAt,
+			recipe.CreatedAt.UnixNano(),
 			sellerID,
-			recipe.UpdatedAt,
+			recipe.UpdatedAt.UnixNano(),
 		).Scan(&recipe.ID); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
@@ -1595,9 +1595,9 @@ func main() {
 				recipe.ID,
 				recipeGuide.Instruction,
 				sellerID,
-				recipe.CreatedAt,
+				recipe.CreatedAt.UnixNano(),
 				sellerID,
-				recipe.UpdatedAt,
+				recipe.UpdatedAt.UnixNano(),
 			); err != nil {
 				Log(slog.LevelError, err.Error())
 				return
@@ -1633,9 +1633,9 @@ func main() {
 				recipeItem.Dose,
 				recipeItem.Note,
 				sellerID,
-				recipe.CreatedAt,
+				recipe.CreatedAt.UnixNano(),
 				sellerID,
-				recipe.UpdatedAt,
+				recipe.UpdatedAt.UnixNano(),
 			); err != nil {
 				Log(slog.LevelError, err.Error())
 				return
