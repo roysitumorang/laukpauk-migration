@@ -598,8 +598,8 @@ func main() {
 	}
 	for i, buyer := range buyers {
 		if buyer.OldReferrerID != nil {
-			if buyer, ok := mapBuyers[*buyer.OldReferrerID]; ok {
-				buyer.ReferrerID = &buyer.ID
+			if referrer, ok := mapBuyers[*buyer.OldReferrerID]; ok {
+				buyer.ReferrerID = &referrer.ID
 			}
 		}
 		if buyer.ReferrerID != nil {
