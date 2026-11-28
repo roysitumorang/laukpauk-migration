@@ -13,13 +13,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
 	"unsafe"
 	"uuid"
 
+	"github.com/coregx/coregex"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,116 +32,110 @@ import (
 	"golang.org/x/text/language"
 )
 
-var (
-	sb     strings.Builder
-	photos []string
-)
+var sb strings.Builder
+var photos []string
 
-const (
-	RecordStatusActive  int = iota
-	numbers                 = "0123456789"
-	lowerCasedAlphabets     = "123456789abcdefghijkmnopqrstuvwxyz"
-)
+const recordStatusActive = 0
+const numbers = "0123456789"
+const lowerCasedAlphabets = "123456789abcdefghijkmnopqrstuvwxyz"
 
-type (
-	User struct {
-		ID    uuid.UUID
-		OldID int64
-		Name,
-		Email,
-		MobilePhone,
-		Username,
-		Password,
-		ReferralCode,
-		Photo string
-		VerificationCode *string
-		IsVerified       int
-		CreatedBy,
-		UpdatedBy,
-		ReferrerID *uuid.UUID
-		OldCreatedBy,
-		OldUpdatedBy,
-		OldReferrerID *int64
-		CreatedAt,
-		UpdatedAt time.Time
-	}
-	ProductCategory struct {
-		ID    uuid.UUID
-		OldID int64
-		Name,
-		Description,
-		Photo string
-		CreatedAt,
-		UpdatedAt time.Time
-	}
-	Product struct {
-		ID                   uuid.UUID
-		OldID                int64
-		ProductCategoryID    uuid.UUID
-		ProductCategoryName  string
-		OldProductCategoryID int64
-		Name,
-		Photo,
-		Description string
-		ReadyStock,
-		Pinned bool
-		Hits,
-		BasePrice,
-		Discount int64
-		CreatedAt,
-		UpdatedAt time.Time
-	}
-	ProductVariant struct {
-		ProductCategoryID   uuid.UUID
-		ProductCategoryName string
-		ProductID           uuid.UUID
-		OldProductID        int64
-		ProductName,
-		ProductPhoto string
-		StockUnit               string
-		WeightInGrams           int64
-		BasePrice               int64
-		DiscountType            int
-		DiscountRate            int64
-		DiscountMinimumQuantity int64
-		DiscountAmount          int64
-		SalePrice               int64
-		Description             string
-		CreatedAt,
-		UpdatedAt time.Time
-	}
-	Banner struct {
-		Name,
-		Description,
-		Photo string
-		Visible   bool
-		CreatedAt time.Time
-		UpdatedAt time.Time
-	}
-	RecipeGuide struct {
-		OldRecipeID int64
-		Instruction string
-	}
-	RecipeItem struct {
-		OldRecipeID  int64
-		OldProductID int64
-		Dose,
-		Note string
-	}
-	Recipe struct {
-		ID    uuid.UUID
-		OldID int64
-		Name,
-		Photo,
-		Description,
-		InstagramLink,
-		FacebookLink string
-		CreatedAt time.Time
-		UpdatedAt time.Time
-		Guides    []RecipeGuide
-		Items     []RecipeItem
-	}
-)
+type User struct {
+	ID    uuid.UUID
+	OldID int64
+	Name,
+	Email,
+	MobilePhone,
+	Username,
+	Password,
+	ReferralCode,
+	Photo string
+	VerificationCode *string
+	IsVerified       int
+	CreatedBy,
+	UpdatedBy,
+	ReferrerID *uuid.UUID
+	OldCreatedBy,
+	OldUpdatedBy,
+	OldReferrerID *int64
+	CreatedAt,
+	UpdatedAt time.Time
+}
+type ProductCategory struct {
+	ID    uuid.UUID
+	OldID int64
+	Name,
+	Description,
+	Photo string
+	CreatedAt,
+	UpdatedAt time.Time
+}
+type Product struct {
+	ID                   uuid.UUID
+	OldID                int64
+	ProductCategoryID    uuid.UUID
+	ProductCategoryName  string
+	OldProductCategoryID int64
+	Name,
+	Photo,
+	Description string
+	ReadyStock,
+	Pinned bool
+	Hits,
+	BasePrice,
+	Discount int64
+	CreatedAt,
+	UpdatedAt time.Time
+}
+type ProductVariant struct {
+	ProductCategoryID   uuid.UUID
+	ProductCategoryName string
+	ProductID           uuid.UUID
+	OldProductID        int64
+	ProductName,
+	ProductPhoto string
+	StockUnit               string
+	WeightInGrams           int64
+	BasePrice               int64
+	DiscountType            int
+	DiscountRate            int64
+	DiscountMinimumQuantity int64
+	DiscountAmount          int64
+	SalePrice               int64
+	Description             string
+	CreatedAt,
+	UpdatedAt time.Time
+}
+type Banner struct {
+	Name,
+	Description,
+	Photo string
+	Visible   bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+type RecipeGuide struct {
+	OldRecipeID int64
+	Instruction string
+}
+type RecipeItem struct {
+	OldRecipeID  int64
+	OldProductID int64
+	Dose,
+	Note string
+}
+type Recipe struct {
+	ID    uuid.UUID
+	OldID int64
+	Name,
+	Photo,
+	Description,
+	InstagramLink,
+	FacebookLink string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Guides    []RecipeGuide
+	Items     []RecipeItem
+}
 
 func main() {
 	ctx := context.Background()
@@ -151,33 +145,33 @@ func main() {
 	slog.SetDefault(logger)
 	err := godotenv.Load(".env")
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	now := time.Now()
-	regex := regexp.MustCompile(`[^A-Za-z0-9_.\-]`)
+	regex := coregex.MustCompile("[^A-Za-z0-9_.-]")
 	var sb strings.Builder
 	mysql, err := sql.Open("mysql", os.Getenv("MYSQL_DSN"))
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	if err = mysql.PingContext(ctx); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	config, err := pgxpool.ParseConfig(os.Getenv("PG_DSN"))
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	pg, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	if err = pg.Ping(ctx); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	temporaryPassword := os.Getenv("TEMPORARY_PASSWORD")
@@ -185,7 +179,7 @@ func main() {
 		IsoLevel: pgx.Serializable,
 	})
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func(ctx context.Context) {
@@ -193,7 +187,7 @@ func main() {
 			err = nil
 		}
 		if err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 		}
 	}(ctx)
 	// admins
@@ -205,7 +199,7 @@ func main() {
 	dst := sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	rows, err := mysql.QueryContext(
@@ -227,7 +221,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -250,11 +244,11 @@ func main() {
 			&seller.OldUpdatedBy,
 			&seller.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if seller.Username == "" {
-			seller.Username = RandomString(6)
+			seller.Username = randomString(6)
 		} else {
 			seller.Username = strings.ToLower(regex.ReplaceAllString(seller.Username, ""))
 		}
@@ -263,11 +257,11 @@ func main() {
 				mapUsernames[seller.Username] = struct{}{}
 				break
 			}
-			seller.Username = RandomString(6)
+			seller.Username = randomString(6)
 		}
 		mobilePhone, err := phonenumbers.Parse(seller.MobilePhone, "ID")
 		if err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		seller.MobilePhone = phonenumbers.Format(mobilePhone, phonenumbers.E164)
@@ -278,12 +272,12 @@ func main() {
 			}
 			sb.Reset()
 			_, _ = sb.WriteString(seller.MobilePhone)
-			_, _ = sb.WriteString(RandomNumber(1))
+			_, _ = sb.WriteString(randomNumber(1))
 			seller.MobilePhone = sb.String()
 		}
 		encryptedPassword, err := hashPassword(&sb, temporaryPassword)
 		if err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if encryptedPassword != nil {
@@ -308,7 +302,7 @@ func main() {
 				WHERE email = $1`,
 				seller.Email,
 			).Scan(&seller.ID); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 			userID = seller.ID
@@ -345,7 +339,7 @@ func main() {
 			seller.CreatedAt.UnixNano(),
 			seller.UpdatedAt.UnixNano(),
 		).Scan(&seller.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		mapUserIDs[seller.OldID] = seller.ID
@@ -376,7 +370,7 @@ func main() {
 			seller.UpdatedBy,
 			seller.ID,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		sellers[i] = seller
@@ -390,7 +384,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	sb.Reset()
@@ -398,7 +392,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	rows, err = mysql.QueryContext(
@@ -426,7 +420,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -450,11 +444,11 @@ func main() {
 			&buyer.CreatedAt,
 			&buyer.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if buyer.ReferralCode == "" {
-			buyer.ReferralCode = RandomString(6)
+			buyer.ReferralCode = randomString(6)
 		}
 		buyer.ReferralCode = strings.ToUpper(buyer.ReferralCode)
 		for {
@@ -462,7 +456,7 @@ func main() {
 				mapReferralCodes[buyer.ReferralCode] = struct{}{}
 				break
 			}
-			buyer.ReferralCode = strings.ToUpper(RandomString(6))
+			buyer.ReferralCode = strings.ToUpper(randomString(6))
 		}
 		buyer.Name = caser.String(buyer.Name)
 		if buyer.Username == "" {
@@ -476,12 +470,12 @@ func main() {
 			}
 			sb.Reset()
 			_, _ = sb.WriteString(buyer.Username)
-			_, _ = sb.WriteString(RandomNumber(2))
+			_, _ = sb.WriteString(randomNumber(2))
 			buyer.Username = sb.String()
 		}
 		mobilePhone, err := phonenumbers.Parse(buyer.MobilePhone, "ID")
 		if err != nil {
-			Log(slog.LevelError, err.Error(), "mobile_phone", buyer.MobilePhone)
+			log(slog.LevelError, err.Error(), "mobile_phone", buyer.MobilePhone)
 			return
 		}
 		buyer.MobilePhone = phonenumbers.Format(mobilePhone, phonenumbers.E164)
@@ -492,7 +486,7 @@ func main() {
 			}
 			sb.Reset()
 			_, _ = sb.WriteString(buyer.MobilePhone)
-			_, _ = sb.WriteString(RandomNumber(1))
+			_, _ = sb.WriteString(randomNumber(1))
 			buyer.MobilePhone = sb.String()
 		}
 		if buyer.OldReferrerID != nil && *buyer.OldReferrerID == 0 {
@@ -507,7 +501,7 @@ func main() {
 						mapConfirmationTokens[*buyer.VerificationCode] = struct{}{}
 						break
 					}
-					buyer.VerificationCode = new(RandomNumber(6))
+					buyer.VerificationCode = new(randomNumber(6))
 				}
 			}
 		}
@@ -522,7 +516,7 @@ func main() {
 		} else if buyer.VerificationCode != nil {
 			verificationCode, err := hashPassword(&sb, *buyer.VerificationCode)
 			if err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 			buyer.VerificationCode = verificationCode
@@ -543,17 +537,17 @@ func main() {
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".png":
 				if err = png2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".webp":
 				if err = copyFile(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			}
@@ -590,7 +584,7 @@ func main() {
 			buyer.CreatedAt.UnixNano(),
 			buyer.UpdatedAt.UnixNano(),
 		).Scan(&buyer.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		buyers[i] = buyer
@@ -611,7 +605,7 @@ func main() {
 				buyer.ReferrerID,
 				buyer.ID,
 			); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		}
@@ -634,7 +628,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -651,7 +645,7 @@ func main() {
 			&productCategory.CreatedAt,
 			&productCategory.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if productCategory.Photo == "kategori-produk-default.png" {
@@ -679,7 +673,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	var defaultProductCategory ProductCategory
@@ -700,17 +694,17 @@ func main() {
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".png":
 				if err = png2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".webp":
 				if err = copyFile(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			}
@@ -728,7 +722,7 @@ func main() {
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			RETURNING id`,
-			RecordStatusActive,
+			recordStatusActive,
 			productCategory.Name,
 			productCategory.Description,
 			productCategory.Photo,
@@ -737,7 +731,7 @@ func main() {
 			sellerID,
 			productCategory.UpdatedAt.UnixNano(),
 		).Scan(&productCategory.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		productCategories[i] = productCategory
@@ -772,7 +766,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -792,7 +786,7 @@ func main() {
 			&product.CreatedAt,
 			&product.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		productName := strings.ToLower(product.Name)
@@ -825,7 +819,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	mapProducts := map[int64]Product{}
@@ -845,17 +839,17 @@ func main() {
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".png":
 				if err = png2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".webp":
 				if err = copyFile(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			}
@@ -878,7 +872,7 @@ func main() {
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 			RETURNING id`,
-			RecordStatusActive,
+			recordStatusActive,
 			product.ProductCategoryID,
 			product.ProductCategoryName,
 			product.Name,
@@ -892,7 +886,7 @@ func main() {
 			sellerID,
 			product.UpdatedAt.UnixNano(),
 		).Scan(&product.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		products[i] = product
@@ -930,7 +924,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -950,7 +944,7 @@ func main() {
 			&productVariant.CreatedAt,
 			&productVariant.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		switch productVariant.StockUnit {
@@ -1031,7 +1025,7 @@ func main() {
 				, updated_by
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
-			RecordStatusActive,
+			recordStatusActive,
 			productVariant.ProductCategoryID,
 			productVariant.ProductCategoryName,
 			productVariant.ProductID,
@@ -1053,7 +1047,7 @@ func main() {
 			sellerID,
 			productVariant.UpdatedAt.UnixNano(),
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 	}
@@ -1068,7 +1062,7 @@ func main() {
 			lowestSellingPrice,
 			productID,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 	}
@@ -1093,7 +1087,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -1114,7 +1108,7 @@ func main() {
 			&product.CreatedAt,
 			&product.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		productName := strings.ToLower(product.Name)
@@ -1143,7 +1137,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	for i, product := range products {
@@ -1161,17 +1155,17 @@ func main() {
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".png":
 				if err = png2webp(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			case ".webp":
 				if err = copyFile(src, dst); err != nil {
-					Log(slog.LevelError, err.Error())
+					log(slog.LevelError, err.Error())
 					return
 				}
 			}
@@ -1195,7 +1189,7 @@ func main() {
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 			RETURNING id`,
-			RecordStatusActive,
+			recordStatusActive,
 			product.ProductCategoryID,
 			product.ProductCategoryName,
 			product.Name,
@@ -1210,7 +1204,7 @@ func main() {
 			sellerID,
 			product.UpdatedAt.UnixNano(),
 		).Scan(&product.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if _, err = tx.Exec(
@@ -1238,7 +1232,7 @@ func main() {
 				, updated_by
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
-			RecordStatusActive,
+			recordStatusActive,
 			product.ProductCategoryID,
 			product.ProductCategoryName,
 			product.ID,
@@ -1260,7 +1254,7 @@ func main() {
 			sellerID,
 			product.UpdatedAt.UnixNano(),
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		products[i] = product
@@ -1282,7 +1276,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -1299,7 +1293,7 @@ func main() {
 			&banner.CreatedAt,
 			&banner.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		banners = append(banners, banner)
@@ -1318,17 +1312,17 @@ func main() {
 		switch filepath.Ext(src) {
 		case ".jpg", ".jpeg":
 			if err = jpeg2webp(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		case ".png":
 			if err = png2webp(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		case ".webp":
 			if err = copyFile(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		}
@@ -1345,7 +1339,7 @@ func main() {
 				, updated_by
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			RecordStatusActive,
+			recordStatusActive,
 			banner.Name,
 			banner.Description,
 			banner.Photo,
@@ -1355,7 +1349,7 @@ func main() {
 			sellerID,
 			banner.UpdatedAt.UnixNano(),
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 	}
@@ -1368,7 +1362,7 @@ func main() {
 	dst = sb.String()
 	photos = append(photos, dst)
 	if err = copyFile(src, dst); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	rows, err = mysql.QueryContext(
@@ -1389,7 +1383,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -1409,7 +1403,7 @@ func main() {
 			&recipe.CreatedAt,
 			&recipe.UpdatedAt,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		recipes = append(recipes, recipe)
@@ -1427,7 +1421,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -1439,7 +1433,7 @@ func main() {
 			&recipeGuide.OldRecipeID,
 			&recipeGuide.Instruction,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if i, ok := mapRecipeOldIDs[recipeGuide.OldRecipeID]; ok {
@@ -1460,7 +1454,7 @@ func main() {
 		err = nil
 	}
 	if err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 		return
 	}
 	defer func() {
@@ -1474,7 +1468,7 @@ func main() {
 			&recipeItem.Dose,
 			&recipeItem.Note,
 		); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		if i, ok := mapRecipeOldIDs[recipeItem.OldRecipeID]; ok {
@@ -1495,17 +1489,17 @@ func main() {
 		switch filepath.Ext(src) {
 		case ".jpg", ".jpeg":
 			if err = jpeg2webp(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		case ".png":
 			if err = png2webp(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		case ".webp":
 			if err = copyFile(src, dst); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		}
@@ -1524,7 +1518,7 @@ func main() {
 				, updated_at
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			RETURNING id`,
-			RecordStatusActive,
+			recordStatusActive,
 			recipe.Name,
 			recipe.Photo,
 			recipe.Description,
@@ -1535,7 +1529,7 @@ func main() {
 			sellerID,
 			recipe.UpdatedAt.UnixNano(),
 		).Scan(&recipe.ID); err != nil {
-			Log(slog.LevelError, err.Error())
+			log(slog.LevelError, err.Error())
 			return
 		}
 		for _, recipeGuide := range recipe.Guides {
@@ -1550,7 +1544,7 @@ func main() {
 					, updated_by
 					, updated_at
 				) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				RecordStatusActive,
+				recordStatusActive,
 				recipe.ID,
 				recipeGuide.Instruction,
 				sellerID,
@@ -1558,7 +1552,7 @@ func main() {
 				sellerID,
 				recipe.UpdatedAt.UnixNano(),
 			); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		}
@@ -1583,7 +1577,7 @@ func main() {
 					, updated_by
 					, updated_at
 				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-				RecordStatusActive,
+				recordStatusActive,
 				recipe.ID,
 				product.ID,
 				product.Name,
@@ -1596,18 +1590,18 @@ func main() {
 				sellerID,
 				recipe.UpdatedAt.UnixNano(),
 			); err != nil {
-				Log(slog.LevelError, err.Error())
+				log(slog.LevelError, err.Error())
 				return
 			}
 		}
 		recipes[i] = recipe
 	}
 	if err = tx.Commit(ctx); err != nil {
-		Log(slog.LevelError, err.Error())
+		log(slog.LevelError, err.Error())
 	}
 }
 
-func Log(level slog.Level, msg string, args ...any) {
+func log(level slog.Level, msg string, args ...any) {
 	switch level {
 	case slog.LevelDebug:
 		slog.Debug(msg, args...)
@@ -1636,15 +1630,15 @@ func Log(level slog.Level, msg string, args ...any) {
 	}
 }
 
-func String2ByteSlice(str string) []byte {
+func string2ByteSlice(str string) []byte {
 	return unsafe.Slice(unsafe.StringData(str), len(str))
 }
 
-func ByteSlice2String(bs []byte) string {
+func byteSlice2String(bs []byte) string {
 	return *(*string)(unsafe.Pointer(&bs))
 }
 
-func RandomString(length int) string {
+func randomString(length int) string {
 	randomBytes := make([]byte, length)
 	for {
 		if _, err := rand.Read(randomBytes); err == nil {
@@ -1654,10 +1648,10 @@ func RandomString(length int) string {
 	for i := range length {
 		randomBytes[i] = lowerCasedAlphabets[randomBytes[i]%34]
 	}
-	return ByteSlice2String(randomBytes)
+	return byteSlice2String(randomBytes)
 }
 
-func RandomNumber(length int) string {
+func randomNumber(length int) string {
 	randomBytes := make([]byte, length)
 	for {
 		if _, err := rand.Read(randomBytes); err == nil {
@@ -1667,7 +1661,7 @@ func RandomNumber(length int) string {
 	for i := range length {
 		randomBytes[i] = numbers[randomBytes[i]%10]
 	}
-	return ByteSlice2String(randomBytes)
+	return byteSlice2String(randomBytes)
 }
 
 func copyFile(src, dst string) error {
@@ -1789,7 +1783,7 @@ func hashPassword(sb *strings.Builder, password string, params ...*argon2Params)
 		return nil, err
 	}
 	key := argon2.IDKey(
-		String2ByteSlice(password),
+		string2ByteSlice(password),
 		salt,
 		param.Iterations,
 		param.Memory,
