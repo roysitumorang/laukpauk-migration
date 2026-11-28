@@ -47,8 +47,6 @@ type (
 	User struct {
 		ID    uuid.UUID
 		OldID int64
-		Role,
-		Photo,
 		Name,
 		Email,
 		MobilePhone,
@@ -73,7 +71,6 @@ type (
 		ReferrerID       *uuid.UUID
 		VerificationCode *string
 		IsVerified       int
-		VerifiedAt       *time.Time
 		CreatedAt,
 		UpdatedAt time.Time
 	}
@@ -104,15 +101,12 @@ type (
 		UpdatedAt time.Time
 	}
 	ProductVariant struct {
-		ID                  uuid.UUID
-		OldID               int64
 		ProductCategoryID   uuid.UUID
 		ProductCategoryName string
 		ProductID           uuid.UUID
 		OldProductID        int64
 		ProductName,
 		ProductPhoto string
-		ProductReadyStock       bool
 		StockUnit               string
 		WeightInGrams           int64
 		BasePrice               int64
@@ -125,21 +119,7 @@ type (
 		CreatedAt,
 		UpdatedAt time.Time
 	}
-	Setting struct {
-		ID           uuid.UUID
-		Key          string
-		Value        string
-		Description  string
-		CreatedBy    uuid.UUID
-		OldCreatedBy int64
-		CreatedAt    time.Time
-		UpdatedBy    uuid.UUID
-		OldUpdatedBy int64
-		UpdatedAt    time.Time
-	}
 	Banner struct {
-		ID    uuid.UUID
-		OldID int64
 		Name,
 		Description,
 		Photo string
@@ -153,7 +133,6 @@ type (
 	}
 	RecipeItem struct {
 		OldRecipeID  int64
-		ProductID    uuid.UUID
 		OldProductID int64
 		Dose,
 		Note string
@@ -242,8 +221,6 @@ func main() {
 		ctx,
 		`SELECT
 			id
-			, role
-			, foto
 			, nama
 			, email
 			, telepon
@@ -273,8 +250,6 @@ func main() {
 		var seller User
 		if err = rows.Scan(
 			&seller.OldID,
-			&seller.Role,
-			&seller.Photo,
 			&seller.Name,
 			&seller.Email,
 			&seller.MobilePhone,
@@ -1025,7 +1000,6 @@ func main() {
 		productVariant.ProductID = product.ID
 		productVariant.ProductName = product.Name
 		productVariant.ProductPhoto = product.Photo
-		productVariant.ProductReadyStock = product.ReadyStock
 		productVariants = append(productVariants, productVariant)
 		if _, ok := mapProductVariantStockUnits[product.ID]; !ok {
 			mapProductVariantStockUnits[product.ID] = map[string]struct{}{}
@@ -1039,9 +1013,9 @@ func main() {
 		}
 		mapProductLowestSellingPrices[product.ID] = lowestSellingPrice
 	}
-	for i, productVariant := range productVariants {
+	for _, productVariant := range productVariants {
 		lowestSellingPrice := mapProductLowestSellingPrices[productVariant.ProductID]
-		if err = tx.QueryRow(
+		if _, err = tx.Exec(
 			ctx,
 			`INSERT INTO product_variants (
 				record_status
@@ -1065,8 +1039,7 @@ func main() {
 				, created_at
 				, updated_by
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
-			RETURNING id`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
 			RecordStatusActive,
 			productVariant.ProductCategoryID,
 			productVariant.ProductCategoryName,
@@ -1088,11 +1061,10 @@ func main() {
 			productVariant.CreatedAt.UnixNano(),
 			sellerID,
 			productVariant.UpdatedAt.UnixNano(),
-		).Scan(&productVariant.ID); err != nil {
+		); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
 		}
-		productVariants[i] = productVariant
 	}
 	for productID, lowestSellingPrice := range mapProductLowestSellingPrices {
 		if _, err = tx.Exec(
@@ -1306,8 +1278,7 @@ func main() {
 	rows, err = mysql.QueryContext(
 		ctx,
 		`SELECT
-			id
-			, nama
+			nama
 			, keterangan
 			, gambar
 			, shown = 1
@@ -1330,7 +1301,6 @@ func main() {
 	for rows.Next() {
 		var banner Banner
 		if err = rows.Scan(
-			&banner.OldID,
 			&banner.Name,
 			&banner.Description,
 			&banner.Photo,
@@ -1343,7 +1313,7 @@ func main() {
 		}
 		banners = append(banners, banner)
 	}
-	for i, banner := range banners {
+	for _, banner := range banners {
 		sb.Reset()
 		_, _ = fmt.Fprintf(&sb, "%s/banner/%s", os.Getenv("PHOTO_DIRECTORY"), banner.Photo)
 		src = sb.String()
@@ -1371,7 +1341,7 @@ func main() {
 				return
 			}
 		}
-		if err = tx.QueryRow(
+		if _, err = tx.Exec(
 			ctx,
 			`INSERT INTO banners (
 				record_status
@@ -1383,8 +1353,7 @@ func main() {
 				, created_at
 				, updated_by
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			RETURNING id`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 			RecordStatusActive,
 			banner.Name,
 			banner.Description,
@@ -1394,11 +1363,10 @@ func main() {
 			banner.CreatedAt.UnixNano(),
 			sellerID,
 			banner.UpdatedAt.UnixNano(),
-		).Scan(&banner.ID); err != nil {
+		); err != nil {
 			Log(slog.LevelError, err.Error())
 			return
 		}
-		banners[i] = banner
 	}
 	// recipes
 	sb.Reset()
