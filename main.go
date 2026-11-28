@@ -51,26 +51,17 @@ type (
 		Email,
 		MobilePhone,
 		Username,
-		Password string
-		CreatedBy,
-		UpdatedBy *uuid.UUID
-		OldCreatedBy,
-		OldUpdatedBy *int64
-		CreatedAt,
-		UpdatedAt time.Time
-	}
-	Buyer struct {
-		ID    uuid.UUID
-		OldID int64
+		Password,
 		ReferralCode,
-		Photo,
-		Name,
-		Username string
-		MobilePhone      string
-		OldReferrerID    *int64
-		ReferrerID       *uuid.UUID
+		Photo string
 		VerificationCode *string
 		IsVerified       int
+		CreatedBy,
+		UpdatedBy,
+		ReferrerID *uuid.UUID
+		OldCreatedBy,
+		OldUpdatedBy,
+		OldReferrerID *int64
 		CreatedAt,
 		UpdatedAt time.Time
 	}
@@ -441,11 +432,11 @@ func main() {
 	defer func() {
 		_ = rows.Close()
 	}()
-	var buyers []Buyer
+	var buyers []User
 	mapReferralCodes := map[string]struct{}{}
 	caser := cases.Title(language.Und, cases.NoLower)
 	for rows.Next() {
-		var buyer Buyer
+		var buyer User
 		if err = rows.Scan(
 			&buyer.OldID,
 			&buyer.ReferralCode,
@@ -522,7 +513,7 @@ func main() {
 		}
 		buyers = append(buyers, buyer)
 	}
-	mapBuyers := map[int64]Buyer{}
+	mapBuyers := map[int64]User{}
 	for i, buyer := range buyers {
 		var confirmedAt *int64
 		if buyer.IsVerified == 1 {
