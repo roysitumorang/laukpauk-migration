@@ -538,8 +538,8 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), buyer.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			var content []byte
-			if content, err = os.ReadFile(src); err != nil {
+			content, err := os.ReadFile(src)
+			if err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
@@ -737,8 +737,8 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), productCategory.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			var content []byte
-			if content, err = os.ReadFile(src); err != nil {
+			content, err := os.ReadFile(src)
+			if err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
@@ -924,8 +924,8 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			var content []byte
-			if content, err = os.ReadFile(src); err != nil {
+			content, err := os.ReadFile(src)
+			if err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
@@ -1282,8 +1282,8 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			var content []byte
-			if content, err = os.ReadFile(src); err != nil {
+			content, err := os.ReadFile(src)
+			if err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
@@ -1481,8 +1481,8 @@ func main() {
 		_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), banner.Photo)
 		dst = sb.String()
 		photos = append(photos, dst)
-		var content []byte
-		if content, err = os.ReadFile(src); err != nil {
+		content, err := os.ReadFile(src)
+		if err != nil {
 			log(slog.LevelError, err.Error())
 			return
 		}
@@ -1703,8 +1703,8 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			var content []byte
-			if content, err = os.ReadFile(src); err != nil {
+			content, err := os.ReadFile(src)
+			if err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
