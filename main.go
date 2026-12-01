@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -509,6 +511,8 @@ func main() {
 	}
 	mapBuyers := map[int64]User{}
 	for i, buyer := range buyers {
+		var photoChecksum string
+		var photoBytesize int64
 		var confirmedAt *int64
 		if buyer.IsVerified == 1 {
 			buyer.VerificationCode = nil
@@ -534,6 +538,14 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), buyer.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
+			var content []byte
+			if content, err = os.ReadFile(src); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -586,6 +598,38 @@ func main() {
 		).Scan(&buyer.ID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
+		}
+		if buyer.Photo != "buyer-default.png" {
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				buyer.Photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"users",
+				buyer.ID,
+				buyer.ID,
+				buyer.CreatedAt.UnixNano(),
+				buyer.ID,
+				buyer.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 		}
 		buyers[i] = buyer
 		mapBuyers[buyer.OldID] = buyer
@@ -680,6 +724,8 @@ func main() {
 	var bundledProductCategory ProductCategory
 	mapProductCategories := map[int64]ProductCategory{}
 	for i, productCategory := range productCategories {
+		var photoChecksum string
+		var photoBytesize int64
 		if productCategory.Photo != "product-category-default.png" {
 			sb.Reset()
 			_, _ = fmt.Fprintf(&sb, "%s/kategoriProduk/%s", os.Getenv("PHOTO_DIRECTORY"), productCategory.Photo)
@@ -691,6 +737,14 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), productCategory.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
+			var content []byte
+			if content, err = os.ReadFile(src); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -733,6 +787,38 @@ func main() {
 		).Scan(&productCategory.ID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
+		}
+		if productCategory.Photo != "product-category-default.png" {
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				productCategory.Photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"product_categories",
+				productCategory.ID,
+				sellerID,
+				productCategory.CreatedAt.UnixNano(),
+				sellerID,
+				productCategory.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 		}
 		productCategories[i] = productCategory
 		defaultProductCategory = productCategory
@@ -825,6 +911,8 @@ func main() {
 	mapProducts := map[int64]Product{}
 	var params []any
 	for i, product := range products {
+		var photoChecksum string
+		var photoBytesize int64
 		if product.Photo != "product-default.png" {
 			sb.Reset()
 			_, _ = fmt.Fprintf(&sb, "%s/produk/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
@@ -836,6 +924,14 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
+			var content []byte
+			if content, err = os.ReadFile(src); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -888,6 +984,38 @@ func main() {
 		).Scan(&product.ID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
+		}
+		if product.Photo != "product-default.png" {
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				product.Photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"products",
+				product.ID,
+				sellerID,
+				product.CreatedAt.UnixNano(),
+				sellerID,
+				product.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 		}
 		products[i] = product
 		mapProducts[product.OldID] = product
@@ -1141,6 +1269,8 @@ func main() {
 		return
 	}
 	for i, product := range products {
+		var photoChecksum string
+		var photoBytesize int64
 		if product.Photo != "bundle-default.png" {
 			sb.Reset()
 			_, _ = fmt.Fprintf(&sb, "%s/paket/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
@@ -1152,6 +1282,14 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
+			var content []byte
+			if content, err = os.ReadFile(src); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -1206,6 +1344,38 @@ func main() {
 		).Scan(&product.ID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
+		}
+		if product.Photo != "bundle-default.png" {
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				product.Photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"products",
+				product.ID,
+				sellerID,
+				product.CreatedAt.UnixNano(),
+				sellerID,
+				product.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 		}
 		if _, err = tx.Exec(
 			ctx,
@@ -1299,6 +1469,8 @@ func main() {
 		banners = append(banners, banner)
 	}
 	for _, banner := range banners {
+		var photoChecksum string
+		var photoBytesize int64
 		sb.Reset()
 		_, _ = fmt.Fprintf(&sb, "%s/banner/%s", os.Getenv("PHOTO_DIRECTORY"), banner.Photo)
 		src = sb.String()
@@ -1309,6 +1481,14 @@ func main() {
 		_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), banner.Photo)
 		dst = sb.String()
 		photos = append(photos, dst)
+		var content []byte
+		if content, err = os.ReadFile(src); err != nil {
+			log(slog.LevelError, err.Error())
+			return
+		}
+		checksum := sha256.Sum256(content)
+		photoChecksum = hex.EncodeToString(checksum[:])
+		photoBytesize = int64(len(content))
 		switch filepath.Ext(src) {
 		case ".jpg", ".jpeg":
 			if err = jpeg2webp(src, dst); err != nil {
@@ -1326,7 +1506,8 @@ func main() {
 				return
 			}
 		}
-		if _, err = tx.Exec(
+		var bannerID uuid.UUID
+		if err = tx.QueryRow(
 			ctx,
 			`INSERT INTO banners (
 				record_status
@@ -1338,12 +1519,43 @@ func main() {
 				, created_at
 				, updated_by
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			RETURNING id`,
 			recordStatusActive,
 			banner.Name,
 			banner.Description,
 			banner.Photo,
 			banner.Visible,
+			sellerID,
+			banner.CreatedAt.UnixNano(),
+			sellerID,
+			banner.UpdatedAt.UnixNano(),
+		).Scan(&bannerID); err != nil {
+			log(slog.LevelError, err.Error())
+			return
+		}
+		if _, err = tx.Exec(
+			ctx,
+			`INSERT INTO photos (
+				record_status
+				, filename
+				, mimetype
+				, bytesize
+				, checksum
+				, table_name
+				, table_id
+				, created_by
+				, created_at
+				, updated_by
+				, updated_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			recordStatusActive,
+			banner.Photo,
+			"image/webp",
+			photoBytesize,
+			photoChecksum,
+			"banners",
+			bannerID,
 			sellerID,
 			banner.CreatedAt.UnixNano(),
 			sellerID,
@@ -1476,31 +1688,45 @@ func main() {
 		}
 	}
 	for i, recipe := range recipes {
-		sb.Reset()
-		_, _ = fmt.Fprintf(&sb, "%s/resep/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
-		src = sb.String()
-		sb.Reset()
-		_, _ = fmt.Fprintf(&sb, "%s.webp", uuid.NewV4().String())
-		recipe.Photo = sb.String()
-		sb.Reset()
-		_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
-		dst = sb.String()
-		photos = append(photos, dst)
-		switch filepath.Ext(src) {
-		case ".jpg", ".jpeg":
-			if err = jpeg2webp(src, dst); err != nil {
+		var photoChecksum string
+		var photoBytesize int64
+		if recipe.Photo == "resep-default.png" {
+			recipe.Photo = "recipe-default.png"
+		} else {
+			sb.Reset()
+			_, _ = fmt.Fprintf(&sb, "%s/resep/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
+			src = sb.String()
+			sb.Reset()
+			_, _ = fmt.Fprintf(&sb, "%s.webp", uuid.NewV4().String())
+			recipe.Photo = sb.String()
+			sb.Reset()
+			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
+			dst = sb.String()
+			photos = append(photos, dst)
+			var content []byte
+			if content, err = os.ReadFile(src); err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
-		case ".png":
-			if err = png2webp(src, dst); err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-		case ".webp":
-			if err = copyFile(src, dst); err != nil {
-				log(slog.LevelError, err.Error())
-				return
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
+			switch filepath.Ext(src) {
+			case ".jpg", ".jpeg":
+				if err = jpeg2webp(src, dst); err != nil {
+					log(slog.LevelError, err.Error())
+					return
+				}
+			case ".png":
+				if err = png2webp(src, dst); err != nil {
+					log(slog.LevelError, err.Error())
+					return
+				}
+			case ".webp":
+				if err = copyFile(src, dst); err != nil {
+					log(slog.LevelError, err.Error())
+					return
+				}
 			}
 		}
 		if err = tx.QueryRow(
@@ -1531,6 +1757,38 @@ func main() {
 		).Scan(&recipe.ID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
+		}
+		if recipe.Photo != "recipe-default.png" {
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				recipe.Photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"recipes",
+				recipe.ID,
+				sellerID,
+				recipe.CreatedAt.UnixNano(),
+				sellerID,
+				recipe.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 		}
 		for _, recipeGuide := range recipe.Guides {
 			if _, err = tx.Exec(
