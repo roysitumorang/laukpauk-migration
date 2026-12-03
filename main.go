@@ -1246,32 +1246,21 @@ func main() {
 		product.ProductCategoryID = bundledProductCategory.ID
 		product.ProductCategoryName = bundledProductCategory.Name
 		if product.Photo == "paket-default.png" {
-			product.Photo = "bundle-default.png"
+			product.Photo = "product-default.png"
 		} else {
 			sb.Reset()
 			_, _ = fmt.Fprintf(&sb, "%s/paket/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			if _, err = os.Stat(sb.String()); err != nil && errors.Is(err, os.ErrNotExist) {
-				product.Photo = "bundle-default.png"
+				product.Photo = "product-default.png"
 			}
 		}
 		products = append(products, product)
 		mapProductNames[productName] = struct{}{}
 	}
-	sb.Reset()
-	_, _ = fmt.Fprintf(&sb, "%s/paket/paket-default.png", os.Getenv("PHOTO_DIRECTORY"))
-	src = sb.String()
-	sb.Reset()
-	_, _ = fmt.Fprintf(&sb, "%s/bundle-default.png", os.Getenv("PHOTO_DIRECTORY"))
-	dst = sb.String()
-	photos = append(photos, dst)
-	if err = copyFile(src, dst); err != nil {
-		log(slog.LevelError, err.Error())
-		return
-	}
 	for i, product := range products {
 		var photoChecksum string
 		var photoBytesize int64
-		if product.Photo != "bundle-default.png" {
+		if product.Photo != "product-default.png" {
 			sb.Reset()
 			_, _ = fmt.Fprintf(&sb, "%s/paket/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			src = sb.String()
@@ -1345,7 +1334,7 @@ func main() {
 			log(slog.LevelError, err.Error())
 			return
 		}
-		if product.Photo != "bundle-default.png" {
+		if product.Photo != "product-default.png" {
 			if _, err = tx.Exec(
 				ctx,
 				`INSERT INTO photos (
