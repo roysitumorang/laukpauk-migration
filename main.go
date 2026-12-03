@@ -538,14 +538,6 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), buyer.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			checksum := sha256.Sum256(content)
-			photoChecksum = hex.EncodeToString(checksum[:])
-			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -563,6 +555,14 @@ func main() {
 					return
 				}
 			}
+			content, err := os.ReadFile(dst)
+			if err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
 			ctx,
@@ -737,14 +737,6 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), productCategory.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			checksum := sha256.Sum256(content)
-			photoChecksum = hex.EncodeToString(checksum[:])
-			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -762,6 +754,14 @@ func main() {
 					return
 				}
 			}
+			content, err := os.ReadFile(dst)
+			if err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
 			ctx,
@@ -924,14 +924,6 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			checksum := sha256.Sum256(content)
-			photoChecksum = hex.EncodeToString(checksum[:])
-			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -949,6 +941,14 @@ func main() {
 					return
 				}
 			}
+			content, err := os.ReadFile(dst)
+			if err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
 			ctx,
@@ -1271,14 +1271,6 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), product.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			checksum := sha256.Sum256(content)
-			photoChecksum = hex.EncodeToString(checksum[:])
-			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -1296,6 +1288,14 @@ func main() {
 					return
 				}
 			}
+			content, err := os.ReadFile(dst)
+			if err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
 			ctx,
@@ -1470,14 +1470,6 @@ func main() {
 		_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), banner.Photo)
 		dst = sb.String()
 		photos = append(photos, dst)
-		content, err := os.ReadFile(src)
-		if err != nil {
-			log(slog.LevelError, err.Error())
-			return
-		}
-		checksum := sha256.Sum256(content)
-		photoChecksum = hex.EncodeToString(checksum[:])
-		photoBytesize = int64(len(content))
 		switch filepath.Ext(src) {
 		case ".jpg", ".jpeg":
 			if err = jpeg2webp(src, dst); err != nil {
@@ -1495,6 +1487,14 @@ func main() {
 				return
 			}
 		}
+		content, err := os.ReadFile(dst)
+		if err != nil {
+			log(slog.LevelError, err.Error())
+			return
+		}
+		checksum := sha256.Sum256(content)
+		photoChecksum = hex.EncodeToString(checksum[:])
+		photoBytesize = int64(len(content))
 		var bannerID uuid.UUID
 		if err = tx.QueryRow(
 			ctx,
@@ -1692,14 +1692,6 @@ func main() {
 			_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), recipe.Photo)
 			dst = sb.String()
 			photos = append(photos, dst)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			checksum := sha256.Sum256(content)
-			photoChecksum = hex.EncodeToString(checksum[:])
-			photoBytesize = int64(len(content))
 			switch filepath.Ext(src) {
 			case ".jpg", ".jpeg":
 				if err = jpeg2webp(src, dst); err != nil {
@@ -1717,6 +1709,14 @@ func main() {
 					return
 				}
 			}
+			content, err := os.ReadFile(dst)
+			if err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
+			checksum := sha256.Sum256(content)
+			photoChecksum = hex.EncodeToString(checksum[:])
+			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
 			ctx,
