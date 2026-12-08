@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -177,6 +178,11 @@ func main() {
 		return
 	}
 	temporaryPassword := os.Getenv("TEMPORARY_PASSWORD")
+	encryptionSecretKey := os.Getenv("ENCRYPTION_SECRET_KEY")
+	if encryptionSecretKey == "" {
+		log(slog.LevelError, "env ENCRYPTION_SECRET_KEY is required")
+		return
+	}
 	tx, err := pg.BeginTx(ctx, pgx.TxOptions{
 		IsoLevel: pgx.Serializable,
 	})
@@ -518,12 +524,9 @@ func main() {
 			buyer.VerificationCode = nil
 			confirmedAt = new(buyer.UpdatedAt.UnixNano())
 		} else if buyer.VerificationCode != nil {
-			verificationCode, err := hashPassword(&sb, *buyer.VerificationCode)
-			if err != nil {
-				log(slog.LevelError, err.Error())
-				return
-			}
-			buyer.VerificationCode = verificationCode
+			mac := hmac.New(sha256.New, string2ByteSlice(encryptionSecretKey))
+			_, _ = mac.Write(string2ByteSlice(*buyer.VerificationCode))
+			buyer.VerificationCode = new(hex.EncodeToString(mac.Sum(nil)))
 		}
 		if buyer.Photo == "user-default.png" {
 			buyer.Photo = "buyer-default.png"
