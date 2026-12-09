@@ -46,7 +46,6 @@ type User struct {
 	ID    uuid.UUID
 	OldID int64
 	Name,
-	Email,
 	MobilePhone,
 	Username,
 	Password,
@@ -215,7 +214,6 @@ func main() {
 		`SELECT
 			id
 			, nama
-			, email
 			, telepon
 			, username
 			, createdBy
@@ -244,7 +242,6 @@ func main() {
 		if err = rows.Scan(
 			&seller.OldID,
 			&seller.Name,
-			&seller.Email,
 			&seller.MobilePhone,
 			&seller.Username,
 			&seller.OldCreatedBy,
@@ -302,8 +299,8 @@ func main() {
 	var userID, sellerID uuid.UUID
 	mapUserIDs := map[int64]uuid.UUID{}
 	for i, seller := range sellers {
-		// the owner, recognized by the old admin email, is the account the backend's migrations seed
-		if seller.Email == "benni.surbakti@gmail.com" {
+		// the owner, bigben, is the account the backend's migrations seed
+		if seller.Username == "bigben" {
 			if err = tx.QueryRow(
 				ctx,
 				`SELECT id
