@@ -302,13 +302,14 @@ func main() {
 	var userID, sellerID uuid.UUID
 	mapUserIDs := map[int64]uuid.UUID{}
 	for i, seller := range sellers {
+		// the owner, recognized by the old admin email, is the account the backend's migrations seed
 		if seller.Email == "benni.surbakti@gmail.com" {
 			if err = tx.QueryRow(
 				ctx,
 				`SELECT id
 				FROM users
-				WHERE email = $1`,
-				seller.Email,
+				WHERE username = $1`,
+				"bigben",
 			).Scan(&seller.ID); err != nil {
 				log(slog.LevelError, err.Error())
 				return
@@ -324,14 +325,12 @@ func main() {
 				, mobile_phone_confirmed_at
 				, mobile_phone
 				, username
-				, email_confirmed_at
-				, email
 				, encrypted_password
 				, photo
 				, user_level
 				, created_at
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			RETURNING id`,
 			"seller",
 			"active",
@@ -339,8 +338,6 @@ func main() {
 			seller.UpdatedAt.UnixNano(),
 			seller.MobilePhone,
 			seller.Username,
-			seller.UpdatedAt.UnixNano(),
-			seller.Email,
 			seller.Password,
 			"seller-default.png",
 			"staff",
