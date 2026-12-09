@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -17,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -39,6 +39,9 @@ var sb strings.Builder
 var photos []string
 
 const recordStatusActive = 0
+
+// the backend's DiscountTypeFixedAmount: discount_rate is rupiah off the selling price
+const discountTypeFixedAmount = 0
 const numbers = "0123456789"
 const lowerCasedAlphabets = "123456789abcdefghijkmnopqrstuvwxyz"
 
@@ -51,8 +54,7 @@ type User struct {
 	Password,
 	ReferralCode,
 	Photo string
-	VerificationCode *string
-	IsVerified       int
+	IsVerified int
 	CreatedBy,
 	UpdatedBy,
 	ReferrerID *uuid.UUID
@@ -119,6 +121,12 @@ type RecipeGuide struct {
 	OldRecipeID int64
 	Instruction string
 }
+
+// RecipeItemVariant is a product's variant a recipe item can be a quantity of.
+type RecipeItemVariant struct {
+	ID        uuid.UUID
+	StockUnit string
+}
 type RecipeItem struct {
 	OldRecipeID  int64
 	OldProductID int64
@@ -177,11 +185,6 @@ func main() {
 		return
 	}
 	temporaryPassword := os.Getenv("TEMPORARY_PASSWORD")
-	encryptionSecretKey := os.Getenv("ENCRYPTION_SECRET_KEY")
-	if encryptionSecretKey == "" {
-		log(slog.LevelError, "env ENCRYPTION_SECRET_KEY is required")
-		return
-	}
 	tx, err := pg.BeginTx(ctx, pgx.TxOptions{
 		IsoLevel: pgx.Serializable,
 	})
@@ -235,7 +238,6 @@ func main() {
 	}()
 	var sellers []User
 	mapUsernames := map[string]struct{}{}
-	mapConfirmationTokens := map[string]struct{}{}
 	mapMobilePhones := map[string]struct{}{}
 	for rows.Next() {
 		var seller User
@@ -407,7 +409,6 @@ func main() {
 			, nomorHP
 			, username
 			, referencedBy
-			, verifyCode
 			, isVerified
 			, createdAt
 			, updatedAt
@@ -441,7 +442,6 @@ func main() {
 			&buyer.MobilePhone,
 			&buyer.Username,
 			&buyer.OldReferrerID,
-			&buyer.VerificationCode,
 			&buyer.IsVerified,
 			&buyer.CreatedAt,
 			&buyer.UpdatedAt,
@@ -494,33 +494,16 @@ func main() {
 		if buyer.OldReferrerID != nil && *buyer.OldReferrerID == 0 {
 			buyer.OldReferrerID = nil
 		}
-		if buyer.VerificationCode != nil {
-			if *buyer.VerificationCode == "" {
-				buyer.VerificationCode = nil
-			} else {
-				for {
-					if _, ok := mapConfirmationTokens[*buyer.VerificationCode]; !ok {
-						mapConfirmationTokens[*buyer.VerificationCode] = struct{}{}
-						break
-					}
-					buyer.VerificationCode = new(randomNumber(6))
-				}
-			}
-		}
 		buyers = append(buyers, buyer)
 	}
 	mapBuyers := map[int64]User{}
 	for i, buyer := range buyers {
 		var photoChecksum string
 		var photoBytesize int64
+		// a verified number is confirmed; the others confirm it with a code sent from WhatsApp at their next sign-in
 		var confirmedAt *int64
 		if buyer.IsVerified == 1 {
-			buyer.VerificationCode = nil
 			confirmedAt = new(buyer.UpdatedAt.UnixNano())
-		} else if buyer.VerificationCode != nil {
-			mac := hmac.New(sha256.New, string2ByteSlice(encryptionSecretKey))
-			_, _ = mac.Write(string2ByteSlice(*buyer.VerificationCode))
-			buyer.VerificationCode = new(hex.EncodeToString(mac.Sum(nil)))
 		}
 		if buyer.Photo == "user-default.png" {
 			buyer.Photo = "buyer-default.png"
@@ -567,8 +550,6 @@ func main() {
 				role
 				, status
 				, name
-				, mobile_phone_confirmation_token
-				, mobile_phone_confirmation_sent_at
 				, mobile_phone_confirmed_at
 				, mobile_phone
 				, username
@@ -577,13 +558,11 @@ func main() {
 				, referral_code
 				, created_at
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			RETURNING id`,
 			"buyer",
 			"active",
 			buyer.Name,
-			buyer.VerificationCode,
-			buyer.CreatedAt.UnixNano(),
 			confirmedAt,
 			buyer.MobilePhone,
 			buyer.Username,
@@ -1056,6 +1035,8 @@ func main() {
 		_ = rows.Close()
 	}()
 	var productVariants []ProductVariant
+	// each product's variants, in order, for the recipe items
+	mapProductVariants := map[uuid.UUID][]RecipeItemVariant{}
 	mapProductVariantStockUnits := map[uuid.UUID]map[string]struct{}{}
 	mapProductLowestSellingPrices := map[uuid.UUID]int64{}
 	for rows.Next() {
@@ -1098,6 +1079,14 @@ func main() {
 		case "10 Kg":
 			productVariant.WeightInGrams = 10000
 		}
+		// diskon is rupiah off the price, as the backend's fixed-amount discount: its amount and the sale price are
+		// worked out the same way (no discount when it is negative or not below the price)
+		productVariant.DiscountType = discountTypeFixedAmount
+		if productVariant.DiscountRate < 0 || productVariant.DiscountRate >= productVariant.BasePrice {
+			productVariant.DiscountRate = 0
+		}
+		productVariant.DiscountAmount = productVariant.DiscountRate
+		productVariant.SalePrice = productVariant.BasePrice - productVariant.DiscountAmount
 		product, ok := mapProducts[productVariant.OldProductID]
 		if !ok {
 			continue
@@ -1125,7 +1114,8 @@ func main() {
 	}
 	for _, productVariant := range productVariants {
 		lowestSellingPrice := mapProductLowestSellingPrices[productVariant.ProductID]
-		if _, err = tx.Exec(
+		var productVariantID uuid.UUID
+		if err = tx.QueryRow(
 			ctx,
 			`INSERT INTO product_variants (
 				record_status
@@ -1149,7 +1139,8 @@ func main() {
 				, created_at
 				, updated_by
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+			RETURNING id`,
 			recordStatusActive,
 			productVariant.ProductCategoryID,
 			productVariant.ProductCategoryName,
@@ -1171,10 +1162,14 @@ func main() {
 			productVariant.CreatedAt.UnixNano(),
 			sellerID,
 			productVariant.UpdatedAt.UnixNano(),
-		); err != nil {
+		).Scan(&productVariantID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
 		}
+		mapProductVariants[productVariant.ProductID] = append(
+			mapProductVariants[productVariant.ProductID],
+			RecipeItemVariant{ID: productVariantID, StockUnit: productVariant.StockUnit},
+		)
 	}
 	for productID, lowestSellingPrice := range mapProductLowestSellingPrices {
 		if _, err = tx.Exec(
@@ -1363,7 +1358,13 @@ func main() {
 				return
 			}
 		}
-		if _, err = tx.Exec(
+		// a pack's diskon is rupiah off its price, as for the products' variants
+		packDiscount := product.Discount
+		if packDiscount < 0 || packDiscount >= product.BasePrice {
+			packDiscount = 0
+		}
+		var packVariantID uuid.UUID
+		if err = tx.QueryRow(
 			ctx,
 			`INSERT INTO product_variants (
 				record_status
@@ -1387,7 +1388,8 @@ func main() {
 				, created_at
 				, updated_by
 				, updated_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+			RETURNING id`,
 			recordStatusActive,
 			product.ProductCategoryID,
 			product.ProductCategoryName,
@@ -1399,20 +1401,21 @@ func main() {
 			0,
 			product.BasePrice,
 			product.BasePrice,
+			discountTypeFixedAmount,
+			packDiscount,
 			0,
-			product.Discount,
-			0,
-			product.Discount,
-			product.BasePrice-product.Discount,
+			packDiscount,
+			product.BasePrice-packDiscount,
 			"",
 			sellerID,
 			product.CreatedAt.UnixNano(),
 			sellerID,
 			product.UpdatedAt.UnixNano(),
-		); err != nil {
+		).Scan(&packVariantID); err != nil {
 			log(slog.LevelError, err.Error())
 			return
 		}
+		mapProductVariants[product.ID] = append(mapProductVariants[product.ID], RecipeItemVariant{ID: packVariantID, StockUnit: "paket"})
 		products[i] = product
 	}
 	// banners
@@ -1805,6 +1808,44 @@ func main() {
 			if !ok {
 				continue
 			}
+			variants := mapProductVariants[product.ID]
+			if len(variants) == 0 {
+				continue
+			}
+			// a recipe item is now a quantity of one of the product's variants. The legacy takaran is free text
+			// ("2 ikat", "1/2 kg", "secukupnya"): a leading whole number is the quantity and the rest names the variant's
+			// stock unit; when no stock unit matches, the item is 1 of the product's first variant and the takaran is
+			// kept in the note
+			dose := strings.TrimSpace(recipeItem.Dose)
+			quantity := int64(1)
+			unit := dose
+			if fields := strings.Fields(dose); len(fields) > 1 {
+				if n, err := strconv.ParseInt(fields[0], 10, 64); err == nil && n > 0 {
+					quantity = n
+					unit = strings.Join(fields[1:], " ")
+				}
+			}
+			variant := variants[0]
+			matched := false
+			for _, v := range variants {
+				if strings.EqualFold(strings.ReplaceAll(v.StockUnit, " ", ""), strings.ReplaceAll(unit, " ", "")) {
+					variant = v
+					matched = true
+					break
+				}
+			}
+			note := strings.TrimSpace(recipeItem.Note)
+			if !matched {
+				quantity = 1
+				if dose != "" {
+					sb.Reset()
+					_, _ = fmt.Fprintf(&sb, "Takaran: %s", dose)
+					if note != "" {
+						_, _ = fmt.Fprintf(&sb, ". %s", note)
+					}
+					note = sb.String()
+				}
+			}
 			if _, err = tx.Exec(
 				ctx,
 				`INSERT INTO recipe_items (
@@ -1814,21 +1855,25 @@ func main() {
 					, product_name
 					, product_photo
 					, product_ready_stock
-					, dose
+					, product_variant_id
+					, product_variant_stock_unit
+					, quantity
 					, note
 					, created_by
 					, created_at
 					, updated_by
 					, updated_at
-				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 				recordStatusActive,
 				recipe.ID,
 				product.ID,
 				product.Name,
 				product.Photo,
 				product.ReadyStock,
-				recipeItem.Dose,
-				recipeItem.Note,
+				variant.ID,
+				variant.StockUnit,
+				quantity,
+				note,
 				sellerID,
 				recipe.CreatedAt.UnixNano(),
 				sellerID,
