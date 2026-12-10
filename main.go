@@ -1187,6 +1187,7 @@ func main() {
 		}
 	}
 	// bundled products
+	mapPackIDs := map[int64]uuid.UUID{}
 	rows, err = mysql.QueryContext(
 		ctx,
 		`SELECT
@@ -1326,6 +1327,7 @@ func main() {
 			log(slog.LevelError, err.Error())
 			return
 		}
+		mapPackIDs[product.OldID] = product.ID
 		if product.Photo != "product-default.png" {
 			if _, err = tx.Exec(
 				ctx,
@@ -1884,6 +1886,11 @@ func main() {
 			}
 		}
 		recipes[i] = recipe
+	}
+	// contents (legacy konten / konten_item): the home and search screens' sections
+	if err = importContents(ctx, mysql, tx, sellerID, mapProducts, mapPackIDs, recipes, mapRecipeOldIDs); err != nil {
+		log(slog.LevelError, err.Error())
+		return
 	}
 	if err = tx.Commit(ctx); err != nil {
 		log(slog.LevelError, err.Error())
