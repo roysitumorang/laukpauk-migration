@@ -146,45 +146,25 @@ type Recipe struct {
 	Guides    []RecipeGuide
 	Items     []RecipeItem
 }
-
-// legacy konten.page → contents.screen
-var mapContentScreens = map[string]int{
-	"homepage":     0,
-	"headersearch": 1,
+type ContentItem struct {
+	OldContentID int64
+	Item,
+	Caption string
+	Choice sql.NullInt64
 }
-
-// legacy konten.jenisItem → contents.content_type
-var mapContentTypes = map[string]int{
-	"produk": 0,
-	"banner": 1,
-}
-
-// legacy konten.route (what a banner opens) → contents.link
-var mapContentLinks = map[string]string{
-	"produk":  "products",
-	"paket":   "products",
-	"resep":   "recipes",
-	"promo":   "promotions",
-	"voucher": "vouchers",
-}
-
 type Content struct {
+	ID          uuid.UUID
 	OldID       int64
-	Page        string
-	ContentType string
+	Screen      int
+	ContentType int
 	Title       string
 	Position    int64
-	Route       sql.NullString
+	Link        sql.NullString
+	Route       string
 	Visible     bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-}
-
-type ContentItem struct {
-	OldContentID int64
-	Item         string
-	Caption      string
-	Choice       sql.NullInt64
+	Items       []ContentItem
 }
 
 func main() {
@@ -1927,282 +1907,280 @@ func main() {
 		}
 		recipes[i] = recipe
 	}
-	// contents: copies the legacy konten sections and their konten_item items: products sections keep the
-	// products found among those imported (each once), banners sections their pictures (from
-	// PHOTO_DIRECTORY/kontenItem, as webp) and, where it was imported, what each opens (pilihan → link_id). Promotions
-	// and vouchers are not imported, so their banners open nothing in particular (link_id NULL), like a missing
-	// target. Sections of an unknown page or type are left out.
-	{
-		rows, err = mysql.QueryContext(
-			ctx,
-			`SELECT
-				id
-				, page
-				, jenisItem
-				, namaDivisi
-				, urutan
-				, route
-				, isShown = 1
-				, createdAt
-				, IFNULL(updatedAt, createdAt)
-			FROM konten
-			ORDER BY id`,
-		)
-		if err != nil {
-			log(slog.LevelError, err.Error())
-			return
-		}
-		var contents []Content
-		for rows.Next() {
-			var content Content
-			if err = rows.Scan(
-				&content.OldID,
-				&content.Page,
-				&content.ContentType,
-				&content.Title,
-				&content.Position,
-				&content.Route,
-				&content.Visible,
-				&content.CreatedAt,
-				&content.UpdatedAt,
-			); err != nil {
-				_ = rows.Close()
-				log(slog.LevelError, err.Error())
-				return
-			}
-			contents = append(contents, content)
-		}
+	// contents: home (screen 0) and search (screen 1) sections of products (content_type 0) or banners (1)
+	rows, err = mysql.QueryContext(
+		ctx,
+		`SELECT
+			id
+			, CASE page WHEN 'homepage' THEN 0 ELSE 1 END
+			, CASE jenisItem WHEN 'produk' THEN 0 ELSE 1 END
+			, namaDivisi
+			, GREATEST(urutan, 0)
+			, CASE
+				WHEN jenisItem = 'produk' THEN NULL
+				WHEN route IN ('produk', 'paket') THEN 'products'
+				WHEN route = 'resep' THEN 'recipes'
+				WHEN route = 'promo' THEN 'promotions'
+				ELSE 'vouchers'
+			END
+			, IFNULL(route, '')
+			, isShown = 1
+			, createdAt
+			, IFNULL(updatedAt, createdAt)
+		FROM konten
+		WHERE page IN ('homepage', 'headersearch')
+			AND (
+				jenisItem = 'produk'
+				OR (jenisItem = 'banner' AND route IN ('produk', 'paket', 'resep', 'promo', 'voucher'))
+			)
+		ORDER BY id`,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	if err != nil {
+		log(slog.LevelError, err.Error())
+		return
+	}
+	defer func() {
 		_ = rows.Close()
-		if err = rows.Err(); err != nil {
+	}()
+	var contents []Content
+	mapContentOldIDs := map[int64]int{}
+	for rows.Next() {
+		var content Content
+		if err = rows.Scan(
+			&content.OldID,
+			&content.Screen,
+			&content.ContentType,
+			&content.Title,
+			&content.Position,
+			&content.Link,
+			&content.Route,
+			&content.Visible,
+			&content.CreatedAt,
+			&content.UpdatedAt,
+		); err != nil {
 			log(slog.LevelError, err.Error())
 			return
 		}
-		rows, err = mysql.QueryContext(
-			ctx,
-			`SELECT
-				idKonten
-				, item
-				, IFNULL(keterangan, '')
-				, pilihan
-			FROM konten_item
-			ORDER BY id`,
-		)
-		if err != nil {
-			log(slog.LevelError, err.Error())
-			return
-		}
-		mapItems := map[int64][]ContentItem{}
-		for rows.Next() {
-			var item ContentItem
-			var choice sql.NullString
-			if err = rows.Scan(&item.OldContentID, &item.Item, &item.Caption, &choice); err != nil {
-				_ = rows.Close()
-				log(slog.LevelError, err.Error())
-				return
-			}
-			if choice.Valid {
-				var n int64
-				if _, err := fmt.Sscan(choice.String, &n); err == nil {
-					item.Choice = sql.NullInt64{Int64: n, Valid: true}
-				}
-			}
-			mapItems[item.OldContentID] = append(mapItems[item.OldContentID], item)
-		}
+		contents = append(contents, content)
+		mapContentOldIDs[content.OldID] = len(contents) - 1
+	}
+	// content_items: newest first in legacy (id DESC), so inserted oldest first for their uuidv7 ids to keep that order
+	rows, err = mysql.QueryContext(
+		ctx,
+		`SELECT
+			idKonten
+			, item
+			, IFNULL(keterangan, '')
+			, CAST(pilihan AS SIGNED)
+		FROM konten_item
+		ORDER BY id`,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	if err != nil {
+		log(slog.LevelError, err.Error())
+		return
+	}
+	defer func() {
 		_ = rows.Close()
-		if err = rows.Err(); err != nil {
+	}()
+	for rows.Next() {
+		var contentItem ContentItem
+		if err = rows.Scan(
+			&contentItem.OldContentID,
+			&contentItem.Item,
+			&contentItem.Caption,
+			&contentItem.Choice,
+		); err != nil {
 			log(slog.LevelError, err.Error())
 			return
 		}
-		for _, content := range contents {
-			screen, ok := mapContentScreens[content.Page]
-			if !ok {
-				log(slog.LevelWarn, "content skipped: unknown page", "id", content.OldID, "page", content.Page)
-				continue
-			}
-			contentType, ok := mapContentTypes[content.ContentType]
-			if !ok {
-				log(slog.LevelWarn, "content skipped: unknown type", "id", content.OldID, "jenisItem", content.ContentType)
-				continue
-			}
-			var link *string
-			if contentType == 1 {
-				value, ok := mapContentLinks[content.Route.String]
-				if !ok {
-					log(slog.LevelWarn, "content skipped: banners without a known route", "id", content.OldID, "route", content.Route.String)
+		if i, ok := mapContentOldIDs[contentItem.OldContentID]; ok {
+			contents[i].Items = append(contents[i].Items, contentItem)
+		}
+	}
+	for i, content := range contents {
+		if err = tx.QueryRow(
+			ctx,
+			`INSERT INTO contents (
+				record_status
+				, screen
+				, content_type
+				, title
+				, position
+				, link
+				, visible
+				, created_by
+				, created_at
+				, updated_by
+				, updated_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			RETURNING id`,
+			recordStatusActive,
+			content.Screen,
+			content.ContentType,
+			content.Title,
+			content.Position,
+			content.Link,
+			content.Visible,
+			sellerID,
+			content.CreatedAt.UnixNano(),
+			sellerID,
+			content.UpdatedAt.UnixNano(),
+		).Scan(&content.ID); err != nil {
+			log(slog.LevelError, err.Error())
+			return
+		}
+		mapContentProducts := map[uuid.UUID]struct{}{}
+		for _, contentItem := range content.Items {
+			var productID, linkID *uuid.UUID
+			var photo *string
+			var photoChecksum string
+			var photoBytesize int64
+			if content.ContentType == 0 {
+				var oldProductID int64
+				if oldProductID, err = strconv.ParseInt(contentItem.Item, 10, 64); err != nil {
+					err = nil
 					continue
 				}
-				link = &value
+				product, ok := mapProducts[oldProductID]
+				if !ok {
+					continue
+				}
+				// a product once per section
+				if _, ok = mapContentProducts[product.ID]; ok {
+					continue
+				}
+				mapContentProducts[product.ID] = struct{}{}
+				productID = &product.ID
+			} else {
+				sb.Reset()
+				_, _ = fmt.Fprintf(&sb, "%s/kontenItem/%s", os.Getenv("PHOTO_DIRECTORY"), contentItem.Item)
+				src = sb.String()
+				if _, err = os.Stat(src); err != nil && errors.Is(err, os.ErrNotExist) {
+					err = nil
+					continue
+				}
+				sb.Reset()
+				_, _ = fmt.Fprintf(&sb, "%s.webp", uuid.NewV4().String())
+				filename := sb.String()
+				photo = &filename
+				sb.Reset()
+				_, _ = fmt.Fprintf(&sb, "%s/%s", os.Getenv("PHOTO_DIRECTORY"), filename)
+				dst = sb.String()
+				photos = append(photos, dst)
+				switch filepath.Ext(src) {
+				case ".jpg", ".jpeg":
+					if err = jpeg2webp(src, dst); err != nil {
+						log(slog.LevelError, err.Error())
+						return
+					}
+				case ".png":
+					if err = png2webp(src, dst); err != nil {
+						log(slog.LevelError, err.Error())
+						return
+					}
+				case ".webp":
+					if err = copyFile(src, dst); err != nil {
+						log(slog.LevelError, err.Error())
+						return
+					}
+				}
+				data, err := os.ReadFile(dst)
+				if err != nil {
+					log(slog.LevelError, err.Error())
+					return
+				}
+				checksum := sha256.Sum256(data)
+				photoChecksum = hex.EncodeToString(checksum[:])
+				photoBytesize = int64(len(data))
+				// what the banner opens; promotions and vouchers are not imported, so theirs open nothing
+				if contentItem.Choice.Valid {
+					switch content.Route {
+					case "produk":
+						if product, ok := mapProducts[contentItem.Choice.Int64]; ok {
+							linkID = &product.ID
+						}
+					case "paket":
+						if packID, ok := mapPackIDs[contentItem.Choice.Int64]; ok {
+							linkID = &packID
+						}
+					case "resep":
+						if j, ok := mapRecipeOldIDs[contentItem.Choice.Int64]; ok {
+							linkID = &recipes[j].ID
+						}
+					}
+				}
 			}
-			var contentID uuid.UUID
+			var contentItemID uuid.UUID
 			if err = tx.QueryRow(
 				ctx,
-				`INSERT INTO contents (
+				`INSERT INTO content_items (
 					record_status
-					, screen
-					, content_type
-					, title
-					, position
-					, link
-					, visible
+					, content_id
+					, product_id
+					, photo
+					, link_id
+					, caption
 					, created_by
 					, created_at
 					, updated_by
 					, updated_at
-				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 				RETURNING id`,
 				recordStatusActive,
-				screen,
-				contentType,
-				content.Title,
-				max(content.Position, 0),
-				link,
-				content.Visible,
+				content.ID,
+				productID,
+				photo,
+				linkID,
+				contentItem.Caption,
 				sellerID,
 				content.CreatedAt.UnixNano(),
 				sellerID,
 				content.UpdatedAt.UnixNano(),
-			).Scan(&contentID); err != nil {
+			).Scan(&contentItemID); err != nil {
 				log(slog.LevelError, err.Error())
 				return
 			}
-			items := mapItems[content.OldID]
-			// legacy lists items newest first (id DESC), as content_items are read; insert oldest first so their
-			// uuidv7 ids keep that order
-			seen := map[uuid.UUID]struct{}{}
-			for _, item := range items {
-				var productID, linkID *uuid.UUID
-				var photo *string
-				var photoChecksum string
-				var photoBytesize int64
-				if contentType == 0 {
-					var oldID int64
-					if _, err := fmt.Sscan(item.Item, &oldID); err != nil {
-						continue
-					}
-					product, ok := mapProducts[oldID]
-					if !ok {
-						log(slog.LevelWarn, "content item skipped: product not imported", "content", content.OldID, "product", oldID)
-						continue
-					}
-					if _, ok := seen[product.ID]; ok {
-						continue
-					}
-					seen[product.ID] = struct{}{}
-					productID = &product.ID
-				} else {
-					src := fmt.Sprintf("%s/kontenItem/%s", os.Getenv("PHOTO_DIRECTORY"), item.Item)
-					if _, err := os.Stat(src); err != nil {
-						log(slog.LevelWarn, "content item skipped: picture not found", "content", content.OldID, "item", item.Item)
-						continue
-					}
-					filename := fmt.Sprintf("%s.webp", uuid.NewV4().String())
-					dst := fmt.Sprintf("%s/%s", os.Getenv("PHOTO_DIRECTORY"), filename)
-					photos = append(photos, dst)
-					switch filepath.Ext(src) {
-					case ".jpg", ".jpeg":
-						err = jpeg2webp(src, dst)
-					case ".png":
-						err = png2webp(src, dst)
-					case ".webp":
-						err = copyFile(src, dst)
-					default:
-						err = errors.New("content item picture: unsupported " + filepath.Ext(src))
-					}
-					if err != nil {
-						log(slog.LevelError, err.Error())
-						return
-					}
-					data, err := os.ReadFile(dst)
-					if err != nil {
-						log(slog.LevelError, err.Error())
-						return
-					}
-					checksum := sha256.Sum256(data)
-					photoChecksum = hex.EncodeToString(checksum[:])
-					photoBytesize = int64(len(data))
-					photo = &filename
-					if item.Choice.Valid {
-						switch content.Route.String {
-						case "produk":
-							if product, ok := mapProducts[item.Choice.Int64]; ok {
-								linkID = &product.ID
-							}
-						case "paket":
-							if id, ok := mapPackIDs[item.Choice.Int64]; ok {
-								linkID = &id
-							}
-						case "resep":
-							if i, ok := mapRecipeOldIDs[item.Choice.Int64]; ok {
-								linkID = &recipes[i].ID
-							}
-						}
-					}
-				}
-				var itemID uuid.UUID
-				if err = tx.QueryRow(
-					ctx,
-					`INSERT INTO content_items (
-						record_status
-						, content_id
-						, product_id
-						, photo
-						, link_id
-						, caption
-						, created_by
-						, created_at
-						, updated_by
-						, updated_at
-					) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-					RETURNING id`,
-					recordStatusActive,
-					contentID,
-					productID,
-					photo,
-					linkID,
-					item.Caption,
-					sellerID,
-					content.CreatedAt.UnixNano(),
-					sellerID,
-					content.UpdatedAt.UnixNano(),
-				).Scan(&itemID); err != nil {
-					log(slog.LevelError, err.Error())
-					return
-				}
-				if photo == nil {
-					continue
-				}
-				if _, err = tx.Exec(
-					ctx,
-					`INSERT INTO photos (
-						record_status
-						, filename
-						, mimetype
-						, bytesize
-						, checksum
-						, table_name
-						, table_id
-						, created_by
-						, created_at
-						, updated_by
-						, updated_at
-					) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-					recordStatusActive,
-					*photo,
-					"image/webp",
-					photoBytesize,
-					photoChecksum,
-					"content_items",
-					itemID,
-					sellerID,
-					content.CreatedAt.UnixNano(),
-					sellerID,
-					content.UpdatedAt.UnixNano(),
-				); err != nil {
-					log(slog.LevelError, err.Error())
-					return
-				}
+			if photo == nil {
+				continue
+			}
+			if _, err = tx.Exec(
+				ctx,
+				`INSERT INTO photos (
+					record_status
+					, filename
+					, mimetype
+					, bytesize
+					, checksum
+					, table_name
+					, table_id
+					, created_by
+					, created_at
+					, updated_by
+					, updated_at
+				) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				recordStatusActive,
+				*photo,
+				"image/webp",
+				photoBytesize,
+				photoChecksum,
+				"content_items",
+				contentItemID,
+				sellerID,
+				content.CreatedAt.UnixNano(),
+				sellerID,
+				content.UpdatedAt.UnixNano(),
+			); err != nil {
+				log(slog.LevelError, err.Error())
+				return
 			}
 		}
+		contents[i] = content
 	}
 	if err = tx.Commit(ctx); err != nil {
 		log(slog.LevelError, err.Error())
