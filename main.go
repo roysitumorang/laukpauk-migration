@@ -85,7 +85,7 @@ type Product struct {
 	ReadyStock,
 	Pinned bool
 	Hits,
-	BasePrice,
+	Price,
 	Discount int64
 	CreatedAt,
 	UpdatedAt time.Time
@@ -99,7 +99,7 @@ type ProductVariant struct {
 	ProductPhoto string
 	StockUnit               string
 	WeightInGrams           int64
-	BasePrice               int64
+	Price                   int64
 	DiscountType            int
 	DiscountRate            int64
 	DiscountMinimumQuantity int64
@@ -1064,7 +1064,7 @@ func main() {
 		if err = rows.Scan(
 			&productVariant.OldProductID,
 			&productVariant.StockUnit,
-			&productVariant.BasePrice,
+			&productVariant.Price,
 			&productVariant.DiscountRate,
 			&productVariant.Description,
 			&productVariant.CreatedAt,
@@ -1102,11 +1102,11 @@ func main() {
 		// diskon is rupiah off the price, as the backend's fixed-amount discount: its amount and the sale price are
 		// worked out the same way (no discount when it is negative or not below the price)
 		productVariant.DiscountType = discountTypeFixedAmount
-		if productVariant.DiscountRate < 0 || productVariant.DiscountRate >= productVariant.BasePrice {
+		if productVariant.DiscountRate < 0 || productVariant.DiscountRate >= productVariant.Price {
 			productVariant.DiscountRate = 0
 		}
 		productVariant.DiscountAmount = productVariant.DiscountRate
-		productVariant.SalePrice = productVariant.BasePrice - productVariant.DiscountAmount
+		productVariant.SalePrice = productVariant.Price - productVariant.DiscountAmount
 		product, ok := mapProducts[productVariant.OldProductID]
 		if !ok {
 			continue
@@ -1125,10 +1125,10 @@ func main() {
 		}
 		mapProductVariantStockUnits[product.ID][productVariant.StockUnit] = struct{}{}
 		lowestSellingPrice := mapProductLowestSellingPrices[product.ID]
-		if lowestSellingPrice > 0 && productVariant.BasePrice > 0 {
-			lowestSellingPrice = min(lowestSellingPrice, productVariant.BasePrice)
-		} else if productVariant.BasePrice > 0 {
-			lowestSellingPrice = productVariant.BasePrice
+		if lowestSellingPrice > 0 && productVariant.Price > 0 {
+			lowestSellingPrice = min(lowestSellingPrice, productVariant.Price)
+		} else if productVariant.Price > 0 {
+			lowestSellingPrice = productVariant.Price
 		}
 		mapProductLowestSellingPrices[product.ID] = lowestSellingPrice
 	}
@@ -1147,7 +1147,7 @@ func main() {
 				, product_ready_stock
 				, stock_unit
 				, weight_in_grams
-				, base_price
+				, cost_price
 				, selling_price
 				, discount_type
 				, discount_rate
@@ -1170,8 +1170,9 @@ func main() {
 			lowestSellingPrice > 0,
 			productVariant.StockUnit,
 			productVariant.WeightInGrams,
-			productVariant.BasePrice,
-			productVariant.BasePrice,
+			// the legacy app had no cost price: it starts as the selling price, for the seller to set (Harga modal)
+			productVariant.Price,
+			productVariant.Price,
 			productVariant.DiscountType,
 			productVariant.DiscountRate,
 			productVariant.DiscountMinimumQuantity,
@@ -1241,7 +1242,7 @@ func main() {
 			&product.OldID,
 			&product.Photo,
 			&product.Name,
-			&product.BasePrice,
+			&product.Price,
 			&product.Discount,
 			&product.ReadyStock,
 			&product.Pinned,
@@ -1338,7 +1339,7 @@ func main() {
 			product.ReadyStock,
 			product.Pinned,
 			product.Hits,
-			product.BasePrice,
+			product.Price,
 			sellerID,
 			product.CreatedAt.UnixNano(),
 			sellerID,
@@ -1382,7 +1383,7 @@ func main() {
 		}
 		// a pack's diskon is rupiah off its price, as for the products' variants
 		packDiscount := product.Discount
-		if packDiscount < 0 || packDiscount >= product.BasePrice {
+		if packDiscount < 0 || packDiscount >= product.Price {
 			packDiscount = 0
 		}
 		var packVariantID uuid.UUID
@@ -1398,7 +1399,7 @@ func main() {
 				, product_ready_stock
 				, stock_unit
 				, weight_in_grams
-				, base_price
+				, cost_price
 				, selling_price
 				, discount_type
 				, discount_rate
@@ -1421,13 +1422,13 @@ func main() {
 			product.ReadyStock,
 			"paket",
 			0,
-			product.BasePrice,
-			product.BasePrice,
+			product.Price,
+			product.Price,
 			discountTypeFixedAmount,
 			packDiscount,
 			0,
 			packDiscount,
-			product.BasePrice-packDiscount,
+			product.Price-packDiscount,
 			"",
 			sellerID,
 			product.CreatedAt.UnixNano(),
