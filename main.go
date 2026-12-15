@@ -1029,7 +1029,8 @@ func main() {
 			, b.updatedAt
 		FROM produk_harga a
 		JOIN produk b ON a.idProduk = b.id
-		WHERE a.idProduk IN (`,
+		-- a variant without a price can't have a cost price, which every active variant needs
+		WHERE a.harga > 0 AND a.idProduk IN (`,
 	)
 	for i := range params {
 		if i > 0 {
@@ -1255,6 +1256,10 @@ func main() {
 		}
 		productName := strings.ToLower(product.Name)
 		if _, ok := mapProductNames[productName]; ok {
+			continue
+		}
+		// a pack's price is its variant's cost price, which every active variant needs: a pack without one is left out
+		if product.Price < 1 {
 			continue
 		}
 		product.ProductCategoryID = bundledProductCategory.ID
