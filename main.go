@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -27,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/kolesa-team/go-webp/decoder"
 	"github.com/kolesa-team/go-webp/encoder"
 	"github.com/kolesa-team/go-webp/webp"
 	"github.com/nyaruka/phonenumbers"
@@ -562,6 +565,11 @@ func main() {
 			}
 			checksum := sha256.Sum256(content)
 			photoChecksum = hex.EncodeToString(checksum[:])
+			// the small copy for lists and tiles, as the backend makes at every upload
+			if err = writeThumbnail(dst); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
@@ -757,6 +765,11 @@ func main() {
 			}
 			checksum := sha256.Sum256(content)
 			photoChecksum = hex.EncodeToString(checksum[:])
+			// the small copy for lists and tiles, as the backend makes at every upload
+			if err = writeThumbnail(dst); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
@@ -944,6 +957,11 @@ func main() {
 			}
 			checksum := sha256.Sum256(content)
 			photoChecksum = hex.EncodeToString(checksum[:])
+			// the small copy for lists and tiles, as the backend makes at every upload
+			if err = writeThumbnail(dst); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
@@ -1314,6 +1332,11 @@ func main() {
 			}
 			checksum := sha256.Sum256(content)
 			photoChecksum = hex.EncodeToString(checksum[:])
+			// the small copy for lists and tiles, as the backend makes at every upload
+			if err = writeThumbnail(dst); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
@@ -1522,6 +1545,11 @@ func main() {
 		}
 		checksum := sha256.Sum256(content)
 		photoChecksum = hex.EncodeToString(checksum[:])
+		// the small copy for lists and tiles, as the backend makes at every upload
+		if err = writeThumbnail(dst); err != nil {
+			log(slog.LevelError, err.Error())
+			return
+		}
 		photoBytesize = int64(len(content))
 		var bannerID uuid.UUID
 		if err = tx.QueryRow(
@@ -1744,6 +1772,11 @@ func main() {
 			}
 			checksum := sha256.Sum256(content)
 			photoChecksum = hex.EncodeToString(checksum[:])
+			// the small copy for lists and tiles, as the backend makes at every upload
+			if err = writeThumbnail(dst); err != nil {
+				log(slog.LevelError, err.Error())
+				return
+			}
 			photoBytesize = int64(len(content))
 		}
 		if err = tx.QueryRow(
@@ -2103,6 +2136,11 @@ func main() {
 				}
 				checksum := sha256.Sum256(data)
 				photoChecksum = hex.EncodeToString(checksum[:])
+				// the small copy for lists and tiles, as the backend makes at every upload
+				if err = writeThumbnail(dst); err != nil {
+					log(slog.LevelError, err.Error())
+					return
+				}
 				photoBytesize = int64(len(data))
 				// what the banner opens; promotions and vouchers are not imported, so theirs open nothing
 				if contentItem.Choice.Valid {
@@ -2307,6 +2345,73 @@ func jpeg2webp(src, dst string) error {
 		return err
 	}
 	return os.Chmod(dst, 0644)
+}
+
+// thumbnailWidth and thumbnailPath match the backend (helper.PhotoThumbnailWidth, helper.PhotoThumbnailFilename): a
+// photo's small copy is <uuid>_thumb.webp, 400 px wide.
+const thumbnailWidth = 400
+
+func thumbnailPath(photo string) string {
+	return strings.TrimSuffix(photo, ".webp") + "_thumb.webp"
+}
+
+// writeThumbnail writes the small copy of a stored webp photo next to it (removed with the photos on failure).
+func writeThumbnail(photo string) error {
+	input, err := os.Open(photo)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = input.Close()
+	}()
+	img, err := webp.Decode(input, &decoder.Options{})
+	if err != nil {
+		return err
+	}
+	dst := thumbnailPath(photo)
+	photos = append(photos, dst)
+	output, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = output.Close()
+	}()
+	options, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, 75)
+	if err != nil {
+		return err
+	}
+	if err = webp.Encode(output, thumbnail(img, thumbnailWidth), options); err != nil {
+		return err
+	}
+	return os.Chmod(dst, 0644)
+}
+
+// thumbnail scales img down to width pixels wide, keeping its proportions; each new pixel is the average of the
+// pixels it covers (the backend's helper.Thumbnail). An image no wider than width is returned as it is.
+func thumbnail(img image.Image, width int) image.Image {
+	bounds := img.Bounds()
+	sourceWidth, sourceHeight := bounds.Dx(), bounds.Dy()
+	if sourceWidth <= width {
+		return img
+	}
+	height := max(1, sourceHeight*width/sourceWidth)
+	response := image.NewRGBA64(image.Rect(0, 0, width, height))
+	for y := range height {
+		y0, y1 := bounds.Min.Y+y*sourceHeight/height, bounds.Min.Y+(y+1)*sourceHeight/height
+		for x := range width {
+			x0, x1 := bounds.Min.X+x*sourceWidth/width, bounds.Min.X+(x+1)*sourceWidth/width
+			var r, g, b, a, n uint64
+			for sy := y0; sy < max(y1, y0+1); sy++ {
+				for sx := x0; sx < max(x1, x0+1); sx++ {
+					cr, cg, cb, ca := img.At(sx, sy).RGBA()
+					r, g, b, a, n = r+uint64(cr), g+uint64(cg), b+uint64(cb), a+uint64(ca), n+1
+				}
+			}
+			response.SetRGBA64(x, y, color.RGBA64{R: uint16(r / n), G: uint16(g / n), B: uint16(b / n), A: uint16(a / n)})
+		}
+	}
+	return response
 }
 
 func png2webp(src, dst string) error {
